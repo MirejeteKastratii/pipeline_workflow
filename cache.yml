@@ -1,0 +1,216 @@
+name: Cache
+on:
+  push:
+  pull_request:
+env:
+  SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+  SERVER: ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}
+  API_PATH: ${{ secrets.API_PATH }}
+  PG_DSN: ${{ secrets.PG_DSN }}
+jobs:
+  check_queries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: diff_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: diff_${{ matrix.task }}-${{ runner.os }}-
+      - name: Check SQL Queries
+        run: nix run .#diff_sqlc
+  vuln_check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: vuln_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: vuln_${{ matrix.task }}-${{ runner.os }}-
+      - name: Check Vulnerabilities
+        run: nix run .#go_vuln_check
+  check_format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: fmt_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: fmt_${{ matrix.task }}-${{ runner.os }}-
+      - name: Check formatting
+        run: nix flake check
+  lint_frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: felint_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: felint_${{ matrix.task }}-${{ runner.os }}-
+      - name: Install frontend Dependencies
+        run: nix run .#pnpm_install
+      - name: Lint frontend project
+        run: nix run .#pnpm_lint
+  build_frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: febuild_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: febuild_${{ matrix.task }}-${{ runner.os }}-
+      - name: Install frontend Dependencies
+        run: nix run .#pnpm_install
+      - name: Build frontend project
+        run: nix run .#pnpm_build
+  lint_apis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: belint_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: belint_${{ matrix.task }}-${{ runner.os }}-
+      - name: Lint All Go Projects
+        run: nix run .#go_lint
+  build_api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: build_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: build_${{ matrix.task }}-${{ runner.os }}-
+      - name: Build API Binary
+        run: nix build .#api-bin
+      - name: Build API Docker
+        run: nix build .#api-docker
+      - name: Resolve artifact path
+        if: success()
+        run: ln -s $(readlink -f result) api-docker
+      - name: Upload artifact
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: api-docker
+          path: api-docker
+  test_api:
+    needs: ["build_api"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: test_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: test_${{ matrix.task }}-${{ runner.os }}-
+      - name: Test API
+        run: nix run .#go_test
+  test_frontend:
+    needs: ["build_frontend", "lint_frontend"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          primary-key: fetest_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: fetest_${{ matrix.task }}-${{ runner.os }}-
+      - name: Install frontend Dependencies
+        run: nix run .#pnpm_install
+      - name: Test frontend
+        run: nix run .#pnpm_test
+  upload:
+    needs: ["test_api", "test_frontend", "lint_apis", "check_queries", "check_format", "vuln_check"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: upload_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: upload_${{ matrix.task }}-${{ runner.os }}-
+      - uses: actions/download-artifact@v6
+        with:
+          name: api-docker
+      - name: LS files
+        run: ls -lGha .
+      - name: Upload API
+        run: nix run .#upload -- ./api-docker
+  deploy:
+    needs: upload
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: deploy_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: deploy_${{ matrix.task }}-${{ runner.os }}-
+      - name: Deploy New State
+        run: nix run .#deploy
+  migrate:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+        with:
+          nix_conf: "keep-env-derivations = true \nkeep-outputs = true\n" # required by cache nix
+      - name: Restore and save Nix store
+        uses: nix-community/cache-nix-action@v6
+        with:
+          # https://github.com/nix-community/cache-nix-action/tree/main?tab=readme-ov-file#single-step-for-restore-and-save
+          primary-key: migrate_${{ matrix.task }}-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: migrate_${{ matrix.task }}-${{ runner.os }}-
+      - name: Migrate
+        run: nix run .#migrate

@@ -1,0 +1,57 @@
+name: Fast Fail
+on:
+  push:
+  pull_request:
+env:
+  SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+  SERVER: ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}
+  API_PATH: ${{ secrets.API_PATH }}
+  PG_DSN: ${{ secrets.PG_DSN }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nixbuild/nix-quick-install-action@v30
+      - name: Install frontend Dependencies
+        run: nix run .#pnpm_install
+      - name: Check SQL Queries
+        run: nix run .#diff_sqlc
+      - name: Check Vulnerabilities
+        run: nix run .#go_vuln_check
+      - name: Lint All Go Projects
+        run: nix run .#go_lint
+      - name: Lint frontend project
+        run: nix run .#pnpm_lint
+      - name: Check formatting
+        run: nix flake check
+      - name: Build API Binary
+        run: nix build .#api-bin
+      - name: Build API Docker
+        run: nix build .#api-docker
+      - name: Test API
+        run: nix run .#go_test
+      - name: Build frontend project
+        run: nix run .#pnpm_build
+      - name: Test frontend
+        run: nix run .#pnpm_test
+      - name: Resolve artifact path
+        if: success()
+        run: ln -s $(readlink -f result) api-docker
+      - name: Upload artifact
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: api-docker
+          path: api-docker
+      - name: Cleanup
+        run: rm -rf api-docker result
+      - uses: actions/download-artifact@v7
+        with:
+          name: api-docker
+      - name: Upload API
+        run: nix run .#upload -- ./api-docker
+      - name: Deploy New State
+        run: nix run .#deploy
+      - name: Migrate
+        run: nix run .#migrate
